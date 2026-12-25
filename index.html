@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Scoutingrapporter</title>
-<meta name="claude:search" content="En minimalistisk svartvit startsida med tunna grå former som svävar med djup och skuggor, och en kodruta i mitten. Den som skriver in rätt kod öppnar en låst scoutingrapport om ett handbollslag, med analys, betyg, matchplan och videoklipp. Liknar en kodlåst portal för ett lags matchmaterial.">
+<meta name="claude:search" content="En minimalistisk svartvit startsida med tunna grå former som svävar med djup och skuggor, och en inloggningsruta i mitten med fält för namn, kod och vem som gav koden. Den som skriver in rätt kod öppnar en låst scoutingrapport om ett handbollslag, med analys, betyg, matchplan och videoklipp. Liknar en kodlåst portal för ett lags matchmaterial.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
@@ -57,15 +57,19 @@ h1,h2,h3{font-family:"Barlow Condensed","Arial Narrow",sans-serif;line-height:1.
 @keyframes drift{from{transform:translate(0,0) rotate(var(--r0))}to{transform:translate(var(--dx),var(--dy)) rotate(calc(var(--r0) + var(--rot)))}}
 .board{position:relative;z-index:20;width:min(100%,380px);background:var(--lk-card);color:var(--lk-ink);border-radius:16px;padding:28px 24px 20px;box-shadow:0 40px 90px var(--shc),0 3px 10px var(--shc),0 0 0 1px var(--lk-line)}
 .board h1{font-size:30px;font-weight:800;letter-spacing:.02em;margin-bottom:16px}
-.board form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px}
-.board input{font:700 20px/1 Barlow,sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--lk-ink);background:var(--lk-field);border:1.5px solid var(--lk-line);border-radius:10px;padding:12px 14px;min-height:52px;width:100%;box-shadow:inset 0 2px 4px rgb(0 0 0 / .06)}
+.board form{display:grid;grid-template-columns:minmax(0,1fr);gap:6px}
+.board label{font-size:14px;font-weight:700;color:var(--lk-mut);margin-top:6px}
+.board label:first-child{margin-top:0}
+.board input{font:600 18px/1 Barlow,sans-serif;color:var(--lk-ink);background:var(--lk-field);border:1.5px solid var(--lk-line);border-radius:10px;padding:12px 14px;min-height:52px;width:100%;box-shadow:inset 0 2px 4px rgb(0 0 0 / .06)}
+.board input.code{font-weight:700;font-size:20px;letter-spacing:.08em;text-transform:uppercase}
 .board input:focus-visible{outline:none;border-color:var(--lk-ink)}
-.board button{font:700 17px/1 Barlow,sans-serif;color:var(--lk-card);background:var(--lk-ink);border:0;border-radius:10px;padding:0 20px;min-height:52px;cursor:pointer;box-shadow:0 6px 16px var(--shc)}
+.board button{font:700 17px/1 Barlow,sans-serif;color:var(--lk-card);background:var(--lk-ink);border:0;border-radius:10px;padding:0 20px;min-height:52px;margin-top:12px;cursor:pointer;box-shadow:0 6px 16px var(--shc)}
 .board button:hover{transform:translateY(-1px)}
 .board button:focus-visible{outline:2px solid var(--lk-ink);outline-offset:3px}
 .board button:disabled{opacity:.55;cursor:wait;transform:none}
 #msg{min-height:1.6em;margin:10px 0 0;font-weight:700;color:var(--lk-ink)}
 #msg.ok{color:var(--lk-mut);font-weight:600}
+.fine{margin:4px 0 0;font-size:13px;line-height:1.45;color:var(--lk-mut)}
 .shake{animation:shake .35s ease-in-out}
 @keyframes shake{25%{transform:translateX(-8px)}50%{transform:translateX(7px)}75%{transform:translateX(-4px)}}
 
@@ -176,13 +180,18 @@ ol.plan b{display:block;margin-bottom:4px}
 <main id="lock">
   <div id="sky" aria-hidden="true"></div>
   <div class="board" id="board">
-    <h1>Ange kod</h1>
+    <h1>Logga in</h1>
     <form id="form" autocomplete="off">
-      <label for="kod" hidden>Kod</label>
-      <input id="kod" name="kod" type="text" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" aria-label="Kod" required>
+      <label for="namn">Namn</label>
+      <input id="namn" name="namn" type="text" autocomplete="name" autocapitalize="words" maxlength="60" required>
+      <label for="kod">Kod</label>
+      <input id="kod" name="kod" class="code" type="text" inputmode="text" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="40" required>
+      <label for="fran">Vem gav dig koden?</label>
+      <input id="fran" name="fran" type="text" autocapitalize="words" maxlength="60" required>
       <button id="go" type="submit">Öppna</button>
     </form>
     <p id="msg" role="status" aria-live="polite"></p>
+    <p class="fine">Ditt namn, koden och vem som gav dig den sparas, så att laget kan se vem som använder sidan.</p>
   </div>
 </main>
 
@@ -239,25 +248,38 @@ ol.plan b{display:block;margin-bottom:4px}
     return u;
   }
 
+  /* Sign-in log: each attempt (name, code, who gave it) goes to a small cloud function that adds a row in Notion.
+     Empty LOG_URL = no logging. Logging never blocks opening the report. */
+  const LOG_URL='https://shk-logg.stenungsundhk.workers.dev/';
+  function logga(rec){
+    if(!LOG_URL)return;
+    try{fetch(LOG_URL,{method:'POST',headers:{'Content-Type':'text/plain'},body:JSON.stringify(rec),keepalive:true}).catch(()=>{})}catch(_){}
+  }
+
   /* Code form */
-  const form=$('form'), input=$('kod'), go=$('go'), msg=$('msg'), board=$('board');
+  const form=$('form'), input=$('kod'), go=$('go'), msg=$('msg'), board=$('board'), namn=$('namn'), fran=$('fran');
+  try{namn.value=localStorage.getItem('shk-namn')||'';fran.value=localStorage.getItem('shk-fran')||''}catch(_){}
   function say(t,ok){msg.textContent=t;msg.className=ok?'ok':''}
   function shake(){board.classList.remove('shake');void board.offsetWidth;board.classList.add('shake')}
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     const code=input.value.replace(/[\s-]+/g,'').toUpperCase();
-    if(!code)return;
+    const who=namn.value.trim(), from=fran.value.trim();
+    if(!code||!who||!from)return;
+    try{localStorage.setItem('shk-namn',who);localStorage.setItem('shk-fran',from)}catch(_){}
+    const rec={namn:who,kod:input.value.trim(),fran:from,ok:false,rapport:''};
     if(!(self.crypto&&crypto.subtle)){say('Den här webbläsaren kan inte öppna rapporter.');return}
     go.disabled=true;say('Öppnar…',true);
     try{
       const {id,key}=await derive(code);
       let res;
       try{res=await fetch('r/'+id+'/m.bin')}catch(_){say('Kunde inte ansluta. Försök igen.');return}
-      if(!res.ok){say('Fel kod. Försök igen.');shake();return}
+      if(!res.ok){logga(rec);say('Fel kod. Försök igen.');shake();return}
       const b=await res.arrayBuffer();
       let data;
       try{data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(b,0,12)},key,new Uint8Array(b,12))))}
-      catch(_){say('Fel kod. Försök igen.');shake();return}
+      catch(_){logga(rec);say('Fel kod. Försök igen.');shake();return}
+      logga({...rec,ok:true,rapport:(data.title||'').replace(/^Scoutingrapport:\s*/,'')});
       cur={id,key,urls:[]};
       show(data);
     }finally{go.disabled=false}
